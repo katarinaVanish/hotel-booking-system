@@ -1,0 +1,9 @@
+from app.infrastructure.persistence.database import Base, engine
+
+from app.infrastructure.persistence.notification_model import (
+    NotificationModel,
+)
+
+
+Base.metadata.create_all(bind=engine)
+print("Notification Service tables created successfully.")

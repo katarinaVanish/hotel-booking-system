@@ -1,0 +1,52 @@
+
+syntax = "proto3";
+
+package payment;
+
+import "google/protobuf/timestamp.proto";
+
+service PaymentService {
+    rpc ProcessPayment (ProcessPaymentRequest) returns (PaymentResponse);
+    rpc GetPayment (GetPaymentRequest) returns (PaymentResponse);
+    rpc RefundPayment (RefundPaymentRequest) returns (RefundResponse);
+}
+
+message ProcessPaymentRequest {
+    string booking_id = 1;
+    string user_id = 2;
+    string amount = 3;
+    string currency = 4;
+}
+
+message GetPaymentRequest {
+    string payment_id = 1;
+}
+
+message RefundPaymentRequest {
+    string payment_id = 1;
+}
+
+message PaymentResponse {
+    string payment_id = 1;
+    string booking_id = 2;
+    string user_id = 3;
+
+    string amount = 4;
+    string currency = 5;
+    string status = 6;
+
+    optional string provider_transaction_id = 7;
+    optional string failure_reason = 8;
+
+    optional string refund_id = 9;
+    optional google.protobuf.Timestamp refunded_at = 10;
+
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+}
+
+message RefundResponse {
+    string payment_id = 1;
+    string refund_id = 2;
+    string status = 3;
+}
