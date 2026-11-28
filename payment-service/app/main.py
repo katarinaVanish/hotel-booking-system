@@ -12,6 +12,16 @@ from app.domain.exceptions.payment_exceptions import (
     PaymentProviderError,
 )
 
+from contextlib import asynccontextmanager
+
+from app.infrastructure.persistence.create_tables import create_tables
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,6 +33,7 @@ app = FastAPI(
     title="Hotel Payment Service",
     description="Microservice for processing payments and refunds",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 

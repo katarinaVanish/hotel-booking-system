@@ -13,12 +13,14 @@ from app.presentation.api.routes.room_type_routes import router as room_type_rou
 from app.presentation.api.routes.room_routes import router as room_router
 from app.presentation.api.routes.promotion_routes import router as promotion_router
 from app.presentation.api.routes.review_routes import router as review_router
+from app.infrastructure.persistence.create_tables import create_tables
 
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    create_tables()
     try:
         redis_client.ping()
         logger.info("Redis connection established")

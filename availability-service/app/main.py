@@ -15,12 +15,21 @@ from app.presentation.api.routes.availability_routes import (
 from app.presentation.api.routes.reservation_routes import (
     router as reservation_router,
 )
+from contextlib import asynccontextmanager
 
+from app.infrastructure.persistence.create_tables import create_tables
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
 
 app = FastAPI(
     title="Availability Service",
     description="Microservice for managing room availability and reservations",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 

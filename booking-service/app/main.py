@@ -8,11 +8,22 @@ from app.domain.exceptions.booking_exceptions import (
     InvalidBookingStateError,
 )
 
+from contextlib import asynccontextmanager
+
+from app.infrastructure.persistence.create_tables import create_tables
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
+
 
 app = FastAPI(
     title="Hotel Booking Service",
     description="Microservice for hotel room bookings",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 

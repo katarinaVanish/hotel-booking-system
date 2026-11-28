@@ -12,6 +12,15 @@ from app.domain.exceptions.notification_exceptions import (
     InvalidNotificationStateError,
     NotificationDeliveryError,
 )
+from contextlib import asynccontextmanager
+
+from app.infrastructure.persistence.create_tables import create_tables
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
 
 
 logging.basicConfig(
@@ -24,6 +33,7 @@ app = FastAPI(
     title="Hotel Notification Service",
     description="Microservice for sending and managing notifications",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 
