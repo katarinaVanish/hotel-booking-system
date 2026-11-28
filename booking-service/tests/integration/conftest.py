@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+from fastapi.testclient import TestClient
 
 import pytest
 
