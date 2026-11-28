@@ -3,6 +3,8 @@ import os
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
+from sqlalchemy import event
+from sqlalchemy.orm import Session
 
 import pytest
 

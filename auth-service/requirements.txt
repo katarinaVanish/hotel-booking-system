@@ -10,3 +10,4 @@ psycopg[binary]
 alembic>=1.14
 pytest
 pytest-cov
+httpx2
