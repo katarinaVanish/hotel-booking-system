@@ -1,0 +1,121 @@
+
+name: Hotel Booking System Tests
+
+on:
+  push:
+    branches: [main, develop]
+
+  pull_request:
+    branches: [main, develop]
+
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Tests - ${{ matrix.service }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: auth-service
+            test_db: hotel_auth_test_db
+
+          - service: hotel-catalog-service
+            test_db: hotel_catalog_test_db
+
+          - service: availability-service
+            test_db: hotel_availability_test_db
+
+          - service: booking-service
+            test_db: hotel_booking_test_db
+
+          - service: payment-service
+            test_db: hotel_payment_test_db
+
+          - service: notification-service
+            test_db: hotel_notification_test_db
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ${{ matrix.test_db }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      rabbitmq:
+        image: rabbitmq:3-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/${{ matrix.test_db }}
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/${{ matrix.test_db }}
+
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672/
+      REDIS_URL: redis://localhost:6379/0
+
+      JWT_SECRET_KEY: test-secret-key-for-ci-only
+
+      PYTHONPATH: ${{ github.workspace }}/${{ matrix.service }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ${{ matrix.service }}/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov
+
+      - name: Check database configuration
+        run: |
+          python -c "import os; from sqlalchemy.engine import make_url; url = make_url(os.environ['TEST_DATABASE_URL']); print('Test database:', url.database)"
+
+      - name: Run tests
+        run: |
+          python -m pytest -v --junitxml=test-results.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.service }}
+          path: ${{ matrix.service }}/test-results.xml
+          if-no-files-found: ignore

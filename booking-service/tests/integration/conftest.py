@@ -1,29 +1,28 @@
 
 import os
-from pathlib import Path
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from dotenv import load_dotenv
-from sqlalchemy import event
-from sqlalchemy.orm import Session
-from fastapi.testclient import TestClient
-
-# Загружаем настройки тестовой БД ДО импорта приложения и engine.
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_ROOT / ".env.test", override=True)
 
 test_database_url = os.getenv("TEST_DATABASE_URL")
 
 if not test_database_url:
     raise RuntimeError(
-        "TEST_DATABASE_URL не найден. "
-        "Проверь файл .env.test в корне проекта."
+        "TEST_DATABASE_URL не найден"
     )
 
-# Приложение будет использовать только тестовую БД.
+from sqlalchemy.engine import make_url
+
+database_name = make_url(test_database_url).database
+
+if database_name != "hotel_booking_test_db":
+    raise RuntimeError(
+        f"Ожидалась hotel_booking_test_db, "
+        f"получена {database_name}"
+    )
+
 os.environ["DATABASE_URL"] = test_database_url
 
 from sqlalchemy.engine import make_url
