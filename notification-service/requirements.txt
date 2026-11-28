@@ -9,4 +9,3 @@ SQLAlchemy>=2.0,<3.0
 psycopg[binary]
 python-dotenv
 alembic>=1.14
-psycopg2

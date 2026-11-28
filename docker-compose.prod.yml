@@ -1,0 +1,275 @@
+
+name: hotel-booking-prod
+
+services:
+
+  # -------------------------
+  # PostgreSQL
+  # -------------------------
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # RabbitMQ
+  # -------------------------
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Redis
+  # -------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Auth Service
+  # -------------------------
+  auth-api:
+    build:
+      context: ./auth-service
+    image: ghcr.io/katarinavanish/hotel-booking-auth:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_auth_db"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:18001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Hotel Catalog Service
+  # -------------------------
+  catalog-api:
+    build:
+      context: ./hotel-catalog-service
+    image: ghcr.io/katarinavanish/hotel-booking-catalog:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_catalog_db"
+      AUTH_SERVICE_URL: http://auth-api:8001
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ALGORITHM: ${JWT_ALGORITHM}
+      REDIS_URL: redis://redis:6379/0
+      REDIS_CACHE_TTL: ${REDIS_CACHE_TTL}
+    ports:
+      - "127.0.0.1:18002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Availability Service
+  # -------------------------
+  availability-api:
+    build:
+      context: ./availability-service
+    image: ghcr.io/katarinavanish/hotel-booking-availability:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_availability_db"
+    ports:
+      - "127.0.0.1:18003:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Payment HTTP API
+  # -------------------------
+  payment-api:
+    build:
+      context: ./payment-service
+    image: ghcr.io/katarinavanish/hotel-booking-payment:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_payment_db"
+      SERVICE_NAME: payment-service
+      SERVICE_TIMEOUT: ${SERVICE_TIMEOUT}
+    ports:
+      - "127.0.0.1:18005:8005"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Payment gRPC
+  # -------------------------
+  payment-grpc:
+    image: ghcr.io/katarinavanish/hotel-booking-payment:latest
+    restart: unless-stopped
+    command: ["python", "-m", "app.infrastructure.grpc.payment_server"]
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_payment_db"
+      SERVICE_NAME: payment-service
+      SERVICE_TIMEOUT: ${SERVICE_TIMEOUT}
+    expose:
+      - "50052"
+    depends_on:
+      payment-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('127.0.0.1',50052),timeout=3); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Booking Service
+  # -------------------------
+  booking-api:
+    build:
+      context: ./booking-service
+    image: ghcr.io/katarinavanish/hotel-booking-booking:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_booking_db"
+      AVAILABILITY_SERVICE_URL: http://availability-api:8003
+      PAYMENT_GRPC_HOST: payment-grpc
+      PAYMENT_GRPC_PORT: 50052
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/"
+      RABBITMQ_EXCHANGE: ${RABBITMQ_EXCHANGE}
+      SERVICE_TIMEOUT: ${SERVICE_TIMEOUT}
+    ports:
+      - "127.0.0.1:18004:8004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      availability-api:
+        condition: service_healthy
+      payment-grpc:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+  # -------------------------
+  # Notification Service
+  # -------------------------
+  notification-api:
+    build:
+      context: ./notification-service
+    image: ghcr.io/katarinavanish/hotel-booking-notification:latest
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/hotel_notification_db"
+      SERVICE_NAME: notification-service
+    ports:
+      - "127.0.0.1:18006:8006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hotel_booking_net
+
+
+# -------------------------
+# Volumes
+# -------------------------
+volumes:
+  postgres_data:
+    name: hotel_booking_prod_postgres_data
+
+  rabbitmq_data:
+    name: hotel_booking_prod_rabbitmq_data
+
+  redis_data:
+    name: hotel_booking_prod_redis_data
+
+
+# -------------------------
+# Network
+# -------------------------
+networks:
+  hotel_booking_net:
+    name: hotel_booking_prod_network
+    driver: bridge
