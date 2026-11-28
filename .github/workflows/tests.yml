@@ -199,7 +199,7 @@ jobs:
         uses: appleboy/ssh-action@v1.2.2
         env:
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
-          GHCR_USER: katarinavanish
+          GHCR_USER: root
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
