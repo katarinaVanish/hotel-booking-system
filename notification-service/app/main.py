@@ -34,6 +34,8 @@ app = FastAPI(
     description="Microservice for sending and managing notifications",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/notifications/docs",
+    openapi_url="/notifications/openapi.json",
 )
 
 

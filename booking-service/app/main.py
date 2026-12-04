@@ -24,6 +24,8 @@ app = FastAPI(
     description="Microservice for hotel room bookings",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/bookings/docs",
+    openapi_url="/bookings/openapi.json",
 )
 
 

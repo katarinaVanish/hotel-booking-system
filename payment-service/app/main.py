@@ -34,6 +34,8 @@ app = FastAPI(
     description="Microservice for processing payments and refunds",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url="/payments/docs",
+    openapi_url="/payments/openapi.json",
 )
 
 

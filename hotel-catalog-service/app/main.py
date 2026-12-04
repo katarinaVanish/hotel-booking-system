@@ -42,6 +42,8 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description="Hotel Catalog Microservice",
     lifespan=lifespan,
+    docs_url="/hotels/docs",
+    openapi_url="/hotels/openapi.json",
 )
 
 app.include_router(hotel_router)
